@@ -2,10 +2,18 @@ import "server-only";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import type {
   Attempt,
+  ClinicCaseRow,
+  CompanyQuestionRow,
+  CompanyRow,
+  ConceptDrillRow,
+  ConceptProgressRow,
   CurriculumModule,
   DrillRow,
   GateEventRow,
+  IntelSyncRunRow,
   Problem,
+  RecallCardRow,
+  TopicCheckpointRow,
   WeaknessTagRow,
 } from "./types";
 
@@ -37,7 +45,7 @@ export const supabaseStore = {
     const { data, error } = await getSupabaseAdmin()
       .from("curriculum_modules")
       .select("*")
-      .order("display_order");
+      .order("displayOrder");
     if (error) throw error;
     return (data ?? []) as CurriculumModule[];
   },
@@ -60,9 +68,9 @@ export const supabaseStore = {
       reference: solution
         ? {
             pattern: String(solution.pattern ?? ""),
-            stateTransition: String(solution.state_transition ?? ""),
+            stateTransition: String(solution.stateTransition ?? ""),
             snippet: String(solution.snippet ?? ""),
-            solutionCode: String(solution.solution_code ?? ""),
+            solutionCode: String(solution.solutionCode ?? ""),
           }
         : undefined,
     };
@@ -71,7 +79,7 @@ export const supabaseStore = {
   async listProblems(): Promise<Problem[]> {
     const { data, error } = await getSupabaseAdmin()
       .from("problems")
-      .select("slug, title, module_slug, difficulty, statement_summary");
+      .select("slug, title, moduleSlug, difficulty, statementSummary");
     if (error) throw error;
     return (data ?? []) as unknown as Problem[];
   },
@@ -104,7 +112,7 @@ export const supabaseStore = {
     const { data, error } = await getSupabaseAdmin()
       .from("gate_events")
       .select("*")
-      .eq("attempt_id", attemptId)
+      .eq("attemptId", attemptId)
       .order("at");
     if (error) throw error;
     return (data ?? []) as GateEventRow[];
@@ -130,8 +138,200 @@ export const supabaseStore = {
     const { data, error } = await getSupabaseAdmin()
       .from("drill_queue")
       .select("*")
-      .eq("user_id", userId);
+      .eq("userId", userId);
     if (error) throw error;
     return (data ?? []) as DrillRow[];
+  },
+
+  // ── M4: company intel + learning features ──────────────────────────────────
+
+  async listCompanies(): Promise<CompanyRow[]> {
+    const { data, error } = await getSupabaseAdmin()
+      .from("companies")
+      .select("*")
+      .order("priorityTier");
+    if (error) throw error;
+    return (data ?? []) as CompanyRow[];
+  },
+
+  async listCompanyQuestions(filter?: {
+    companySlug?: string;
+    roleLevel?: string;
+    limit?: number;
+  }): Promise<CompanyQuestionRow[]> {
+    let query = getSupabaseAdmin()
+      .from("companyQuestions")
+      .select("*")
+      .order("importanceScore", { ascending: false });
+    if (filter?.companySlug) query = query.eq("companySlug", filter.companySlug);
+    if (filter?.roleLevel) query = query.eq("roleLevel", filter.roleLevel);
+    if (filter?.limit) query = query.limit(filter.limit);
+    const { data, error } = await query;
+    if (error) throw error;
+    return (data ?? []) as CompanyQuestionRow[];
+  },
+
+  async upsertCompanyQuestion(row: Omit<CompanyQuestionRow, "id">): Promise<void> {
+    const { error } = await getSupabaseAdmin()
+      .from("companyQuestions")
+      .upsert(row as unknown as Record<string, unknown>, {
+        onConflict: "companySlug,rawTitle",
+        ignoreDuplicates: false,
+      });
+    if (error) throw error;
+  },
+
+  async recordIntelSyncRun(
+    run: Pick<IntelSyncRunRow, "queriesUsed" | "newItems" | "status"> & {
+      finishedAt?: string;
+    },
+  ): Promise<void> {
+    const { error } = await getSupabaseAdmin()
+      .from("intelSyncRuns")
+      .insert(run as unknown as Record<string, unknown>);
+    if (error) throw error;
+  },
+
+  async listRecallDue(userId: string | null): Promise<RecallCardRow[]> {
+    // null = all users (anonymous dashboard mode; server-side service role only).
+    let query = getSupabaseAdmin()
+      .from("recallCards")
+      .select("*")
+      .lte("dueAt", new Date().toISOString())
+      .order("dueAt");
+    if (userId) query = query.eq("userId", userId);
+    const { data, error } = await query;
+    if (error) throw error;
+    return (data ?? []) as RecallCardRow[];
+  },
+
+  async saveRecallReview(
+    id: string,
+    review: { fsrsState: Record<string, unknown>; dueAt: string; lastReviewedAt: string },
+  ): Promise<void> {
+    const { error } = await getSupabaseAdmin()
+      .from("recallCards")
+      .update(review)
+      .eq("id", id);
+    if (error) throw error;
+  },
+
+  async upsertRecallCard(card: Omit<RecallCardRow, "id"> & { id?: string }): Promise<void> {
+    const { error } = await getSupabaseAdmin()
+      .from("recallCards")
+      .upsert(card as unknown as Record<string, unknown>, {
+        onConflict: "userId,problemSlug",
+      });
+    if (error) throw error;
+  },
+
+  async listConceptDrills(): Promise<ConceptDrillRow[]> {
+    const { data, error } = await getSupabaseAdmin().from("conceptDrills").select("*");
+    if (error) throw error;
+    return (data ?? []) as ConceptDrillRow[];
+  },
+
+  async getConceptProgress(userId: string | null): Promise<ConceptProgressRow[]> {
+    if (!userId) return [];
+    const { data, error } = await getSupabaseAdmin()
+      .from("conceptProgress")
+      .select("*")
+      .eq("userId", userId);
+    if (error) throw error;
+    return (data ?? []) as ConceptProgressRow[];
+  },
+
+  async saveConceptProgress(row: ConceptProgressRow): Promise<void> {
+    const { error } = await getSupabaseAdmin()
+      .from("conceptProgress")
+      .upsert(row as unknown as Record<string, unknown>, {
+        onConflict: "userId,conceptSlug",
+      });
+    if (error) throw error;
+  },
+
+  async saveCheckpoint(row: Omit<TopicCheckpointRow, "id">): Promise<void> {
+    const { error } = await getSupabaseAdmin()
+      .from("topicCheckpoints")
+      .insert(row as unknown as Record<string, unknown>);
+    if (error) throw error;
+  },
+
+  async listCheckpoints(userId: string | null): Promise<TopicCheckpointRow[]> {
+    if (!userId) return [];
+    const { data, error } = await getSupabaseAdmin()
+      .from("topicCheckpoints")
+      .select("*")
+      .eq("userId", userId)
+      .order("completedAt", { ascending: false });
+    if (error) throw error;
+    return (data ?? []) as TopicCheckpointRow[];
+  },
+
+  async listClinicCases(kind?: "broken_code" | "ai_patch"): Promise<ClinicCaseRow[]> {
+    let query = getSupabaseAdmin().from("clinicCases").select("*");
+    if (kind) query = query.eq("kind", kind);
+    const { data, error } = await query;
+    if (error) throw error;
+    return (data ?? []) as ClinicCaseRow[];
+  },
+
+  async insertGeneratedProblem(input: {
+    problem: Problem;
+    reference: NonNullable<Problem["reference"]>;
+  }): Promise<void> {
+    const admin = getSupabaseAdmin();
+    const { reference, problem } = input;
+    const { reference: _ref, ...problemCols } = problem;
+    const { error: pErr } = await admin.from("problems").upsert({
+      ...problemCols,
+      problemKind: problem.problemKind ?? "function",
+      isGenerated: true,
+    });
+    if (pErr) throw pErr;
+    const { error: sErr } = await admin.from("problem_solutions").upsert({
+      problemSlug: problem.slug,
+      ...reference,
+    });
+    if (sErr) throw sErr;
+  },
+
+  async listAttemptsForStats(): Promise<
+    Pick<Attempt, "id" | "problemSlug" | "state" | "independenceScore" | "startedAt" | "completedAt">[]
+  > {
+    const { data, error } = await getSupabaseAdmin()
+      .from("attempts")
+      .select("id, problemSlug, state, independenceScore, startedAt, completedAt");
+    if (error) throw error;
+    return (data ?? []) as unknown as Pick<
+      Attempt,
+      "id" | "problemSlug" | "state" | "independenceScore" | "startedAt" | "completedAt"
+    >[];
+  },
+
+  async listWeaknessTagCounts(): Promise<{ tag: string; count: number }[]> {
+    const { data, error } = await getSupabaseAdmin()
+      .from("weakness_tags")
+      .select("tag");
+    if (error) throw error;
+    const counts = new Map<string, number>();
+    for (const row of (data ?? []) as { tag: string }[]) {
+      counts.set(row.tag, (counts.get(row.tag) ?? 0) + 1);
+    }
+    return [...counts.entries()]
+      .map(([tag, count]) => ({ tag, count }))
+      .sort((a, b) => b.count - a.count);
+  },
+
+  async listEventDays(): Promise<string[]> {
+    const { data, error } = await getSupabaseAdmin()
+      .from("gate_events")
+      .select("at");
+    if (error) throw error;
+    const days = new Set<string>();
+    for (const row of (data ?? []) as { at: string }[]) {
+      days.add(row.at.slice(0, 10));
+    }
+    return [...days].sort();
   },
 };

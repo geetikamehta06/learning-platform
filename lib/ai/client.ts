@@ -12,6 +12,16 @@ export const kilo = createOpenAI({
   apiKey: process.env.KILO_API_KEY ?? "anonymous",
 });
 
+/**
+ * Same gateway without a real credential — reaches the free `kilo-auto/free`
+ * tier. Used automatically when the stored key is missing/expired/invalid so
+ * gates never hard-fail on auth alone.
+ */
+export const kiloAnonymous = createOpenAI({
+  baseURL: KILO_BASE_URL,
+  apiKey: "anonymous",
+});
+
 export const FAST_MODEL_ID =
   process.env.KILO_MODEL_FAST ?? "google/gemini-3.5-flash";
 

@@ -1,6 +1,6 @@
 import { generateText, Output, type LanguageModel } from "ai";
 import { ZodError, type ZodType } from "zod";
-import { kilo, modelChain } from "./client";
+import { kilo, kiloAnonymous, modelChain } from "./client";
 
 interface StructuredRun<T> {
   schema: ZodType<T>;
@@ -11,35 +11,61 @@ interface StructuredRun<T> {
   maxTokens?: number;
 }
 
+/** Gateway rejected the credential — stop using the keyed client. */
+function isAuthError(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err);
+  return /INVALID_TOKEN|authentication_required|authentication token is invalid|invalid api key|unauthorized|\b401\b/i.test(
+    msg,
+  );
+}
+
+/**
+ * Try every (client × model) combination: keyed chain first, then the
+ * anonymous free tier — so an expired KILO_API_KEY degrades instead of
+ * breaking every gate.
+ */
+async function withFallback<T>(
+  modelId: string,
+  fn: (model: LanguageModel) => Promise<T>,
+): Promise<T> {
+  const chain = modelChain(modelId);
+  let lastError: unknown;
+
+  for (const client of [kilo, kiloAnonymous]) {
+    for (const id of chain) {
+      try {
+        return await fn(client(id));
+      } catch (err) {
+        lastError = err;
+        // Dead key: skip the rest of the keyed chain, go anonymous immediately.
+        if (client === kilo && isAuthError(err)) break;
+      }
+    }
+  }
+
+  throw lastError instanceof Error
+    ? lastError
+    : new Error("All models in fallback chain failed");
+}
+
 /**
  * Runs a structured generation through the Kilo fallback chain.
  * AI SDK v7 conventions: `instructions` (not `system`) + `Output.object`
  * via generateText (not generateObject).
  */
 export async function runStructured<T>(args: StructuredRun<T>): Promise<T> {
-  const chain = modelChain(args.modelId);
-  let lastError: unknown;
-
-  for (const id of chain) {
-    try {
-      const model: LanguageModel = kilo(id);
-      const { output } = await generateText({
-        model,
-        instructions: args.instructions,
-        prompt: args.prompt,
-        output: Output.object({ schema: args.schema }),
-        // Free Kilo models are reasoning-heavy (~850 reasoning tokens typical).
-        maxOutputTokens: args.maxTokens ?? 4096,
-      });
-      if (output == null) throw new Error("Empty structured output");
-      return output;
-    } catch (err) {
-      lastError = err;
-    }
-  }
-  throw lastError instanceof Error
-    ? lastError
-    : new Error("All models in fallback chain failed");
+  return withFallback(args.modelId, async (model) => {
+    const { output } = await generateText({
+      model,
+      instructions: args.instructions,
+      prompt: args.prompt,
+      output: Output.object({ schema: args.schema }),
+      // Free Kilo models are reasoning-heavy (~850 reasoning tokens typical).
+      maxOutputTokens: args.maxTokens ?? 4096,
+    });
+    if (output == null) throw new Error("Empty structured output");
+    return output;
+  });
 }
 
 /** Plain-text generation through the same fallback chain. */
@@ -49,26 +75,16 @@ export async function runText(args: {
   modelId: string;
   maxTokens?: number;
 }): Promise<string> {
-  const chain = modelChain(args.modelId);
-  let lastError: unknown;
-
-  for (const id of chain) {
-    try {
-      const { text } = await generateText({
-        model: kilo(id),
-        instructions: args.instructions,
-        prompt: args.prompt,
-        maxOutputTokens: args.maxTokens ?? 3072,
-      });
-      if (!text.trim()) throw new Error("Empty text output");
-      return text;
-    } catch (err) {
-      lastError = err;
-    }
-  }
-  throw lastError instanceof Error
-    ? lastError
-    : new Error("All models in fallback chain failed");
+  return withFallback(args.modelId, async (model) => {
+    const { text } = await generateText({
+      model,
+      instructions: args.instructions,
+      prompt: args.prompt,
+      maxOutputTokens: args.maxTokens ?? 3072,
+    });
+    if (!text.trim()) throw new Error("Empty text output");
+    return text;
+  });
 }
 
 export function isZodError(err: unknown): err is ZodError {

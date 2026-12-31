@@ -5,6 +5,8 @@ import json
 class IdiomVisitor(ast.NodeVisitor):
     def __init__(self):
         self.findings = []
+        self.approaches = set()
+        self._loop_depth = 0
 
     def visit_Call(self, node):
         func = node.func
@@ -22,7 +24,39 @@ class IdiomVisitor(ast.NodeVisitor):
                     self.findings.append(
                         "list.pop(0) is O(n) — use collections.deque.popleft()"
                     )
+        # dict() constructor → hash-map approach
+        if isinstance(func, ast.Name) and func.id == "dict":
+            self.approaches.add("hash-map")
         self.generic_visit(node)
+
+    def visit_Assign(self, node):
+        # seen = {} or seen = dict() → hash-map approach
+        for target in node.targets:
+            if isinstance(target, ast.Name):
+                if isinstance(node.value, ast.Dict):
+                    self.approaches.add("hash-map")
+                if isinstance(node.value, ast.Call) and isinstance(node.value.func, ast.Name) and node.value.func.id == "dict":
+                    self.approaches.add("hash-map")
+        self.generic_visit(node)
+
+    def visit_While(self, node):
+        # while left < right → two-pointer approach
+        test = node.test
+        if isinstance(test, ast.Compare):
+            left_op = test.left
+            if isinstance(left_op, ast.Name) and left_op.id == "left":
+                for comp in test.comparators:
+                    if isinstance(comp, ast.Name) and comp.id == "right":
+                        self.approaches.add("two-pointer")
+        self.generic_visit(node)
+
+    def visit_For(self, node):
+        # nested loops → brute-force approach
+        self._loop_depth += 1
+        if self._loop_depth >= 2:
+            self.approaches.add("brute-force")
+        self.generic_visit(node)
+        self._loop_depth -= 1
 
     def visit_FunctionDef(self, node):
         self._check_defaults(node.args)
@@ -46,6 +80,12 @@ class IdiomVisitor(ast.NodeVisitor):
             )
         self.generic_visit(node)
 
+    def get_results(self):
+        findings = sorted(set(self.findings))
+        for approach in sorted(self.approaches):
+            findings.append(f"Approach: {approach}")
+        return findings
+
 
 def check(source: str):
     try:
@@ -54,7 +94,7 @@ def check(source: str):
         return json.dumps([f"SyntaxError: {exc.msg} (line {exc.lineno})"])
     visitor = IdiomVisitor()
     visitor.visit(tree)
-    return json.dumps(sorted(set(visitor.findings)))
+    return json.dumps(visitor.get_results())
 
 
 check(__src)

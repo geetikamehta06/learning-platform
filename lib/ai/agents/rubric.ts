@@ -19,6 +19,7 @@ Grade only what they wrote against the rubric:
 - constraints identified (time/space expectations if stated)
 - input/output signature clear
 - at least the obvious edge cases (empty, single element, duplicates, negatives — as relevant)
+- scale awareness: for product-company problems, N can reach 10^5 — did they flag O(n^2) or worse as a TLE risk?
 
 Rules (anti-spoiler):
 - Ask exactly ONE focused follow-up question when they fail.

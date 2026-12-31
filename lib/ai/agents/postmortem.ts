@@ -35,7 +35,7 @@ failing runs, final code), tag the EXACT failure modes:
 - DS_SELECTION: wrong data structure choice
 - EDGE_CASE_MISS: missed edge case (test or reasoning)
 - PYTHON_IDIOM_GAP: Python-specific mistakes (Java habits, indexing, mutability)
-- COMPLEXITY_ERROR: wrong complexity estimate or accepted a worse approach
+- COMPLEXITY_ERROR: wrong complexity estimate or accepted a worse approach — especially accepting O(n^2) or worse when N can reach 10^5 (TLE risk at product scale)
 
 Rules:
 - Tags must be evidenced by the trace — never invent failures.

@@ -1,26 +1,57 @@
 import type { CurriculumModule, Problem } from "./types";
+import { SHEET_TOPICS } from "./question-bank";
 
 /**
- * M1 seed — Striver's A2Z DSA Sheet reference (IDs + links only; statements
- * in our own wording). Full Basic 86 + ~50 Core/Pro import runs via the
- * re-runnable seed script; these exemplars wire the pipeline end-to-end.
+ * Curriculum is generated from Love Babbar's 450 DSA sheet
+ * (lib/db/question-bank.ts) plus 4 guided exemplar problems that carry
+ * automated tests, reference solutions, and speedrun skeletons.
  *
- * Verify actual Basic tier count at seed time (sheet shows 86 but
- * Beginner 83 + Sorting 7 = 90).
+ * Sheet problems are self-assessed (no fixtures): the full gate flow still
+ * applies, and Gate 4 offers "Mark as solved" instead of Run/Submit tests.
  */
 
-export const SEED_MODULES: CurriculumModule[] = [
-  { slug: "beginner", tier: "basic", displayOrder: 1, title: "Beginner Problems" },
-  { slug: "sorting", tier: "basic", displayOrder: 2, title: "Sorting" },
-  { slug: "arrays", tier: "core", displayOrder: 3, title: "Arrays" },
-  { slug: "binary-search", tier: "core", displayOrder: 4, title: "Binary Search" },
-];
+function slugify(input: string): string {
+  return input
+    .toLowerCase()
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/['’]/g, "")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 80)
+    .replace(/-+$/g, "");
+}
 
-export const SEED_PROBLEMS: Problem[] = [
+function entryFunctionFor(input: string): string {
+  let base = input
+    .toLowerCase()
+    .replace(/['’]/g, "")
+    .replace(/[^a-z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "");
+  if (!base) base = "solve";
+  if (/^[0-9]/.test(base)) base = `q_${base}`;
+  return base.slice(0, 48).replace(/_+$/, "");
+}
+
+function difficultyFor(tier: "basic" | "core" | "pro"): Problem["difficulty"] {
+  if (tier === "basic") return "basic";
+  if (tier === "core") return "medium";
+  return "hard";
+}
+
+export const SEED_MODULES: CurriculumModule[] = SHEET_TOPICS.map((t) => ({
+  slug: t.slug,
+  tier: t.tier,
+  displayOrder: t.displayOrder,
+  title: t.title,
+}));
+
+/** Fully-wired exemplars: automated tests + reference + speedrun skeleton. */
+const GUIDED_PROBLEMS: Problem[] = [
   {
     slug: "reverse-an-array",
     title: "Reverse an Array",
-    moduleSlug: "beginner",
+    moduleSlug: "array",
     difficulty: "basic",
     statementSummary:
       "Write a function that returns a new list containing the elements of the input list in reverse order. The input list must not be modified in place. Empty and single-element lists are valid inputs.",
@@ -57,7 +88,7 @@ export const SEED_PROBLEMS: Problem[] = [
   {
     slug: "second-largest",
     title: "Second Largest Distinct Value",
-    moduleSlug: "beginner",
+    moduleSlug: "array",
     difficulty: "basic",
     statementSummary:
       "Given a list of integers, return the second largest DISTINCT value. If fewer than two distinct values exist, return None. Duplicates of the largest value do not count as a candidate.",
@@ -86,7 +117,7 @@ export const SEED_PROBLEMS: Problem[] = [
   {
     slug: "check-palindrome",
     title: "Check Palindrome String",
-    moduleSlug: "beginner",
+    moduleSlug: "string",
     difficulty: "basic",
     statementSummary:
       "Return True if the given string reads the same forwards and backwards, ignoring letter case. The empty string is a palindrome.",
@@ -114,7 +145,7 @@ export const SEED_PROBLEMS: Problem[] = [
   {
     slug: "pair-sum",
     title: "Pair Summing to Target",
-    moduleSlug: "arrays",
+    moduleSlug: "array",
     difficulty: "medium",
     statementSummary:
       "Given a list of integers and a target, return the 0-based indices of two distinct elements that add up to the target. Exactly one solution exists; you may return the pair in any order. The same element cannot be used twice.",
@@ -139,3 +170,42 @@ export const SEED_PROBLEMS: Problem[] = [
     },
   },
 ];
+
+function buildSheetProblems(): Problem[] {
+  const usedSlugs = new Set(GUIDED_PROBLEMS.map((p) => p.slug));
+  const seenTitles = new Set<string>();
+  const out: Problem[] = [];
+
+  for (const topic of SHEET_TOPICS) {
+    for (const rawTitle of topic.questions) {
+      const title = rawTitle.trim();
+      const dedupeKey = `${topic.slug}:${title.toLowerCase()}`;
+      if (seenTitles.has(dedupeKey)) continue;
+      seenTitles.add(dedupeKey);
+
+      const base = slugify(title);
+      if (!base) continue;
+      let slug = base;
+      for (let n = 2; usedSlugs.has(slug); n++) slug = `${base}-${n}`;
+      usedSlugs.add(slug);
+
+      const entryFunction = entryFunctionFor(title);
+      out.push({
+        slug,
+        title,
+        moduleSlug: topic.slug,
+        difficulty: difficultyFor(topic.tier),
+        statementSummary:
+          `Write a Python function \`${entryFunction}\` that solves: ${title}. ` +
+          `Work out the inputs, outputs, constraints, and edge cases first — ` +
+          `the editor unlocks after you deconstruct the problem and reason about your approach.`,
+        entryFunction,
+        publicTests: [],
+        submitTests: [],
+      });
+    }
+  }
+  return out;
+}
+
+export const SEED_PROBLEMS: Problem[] = [...GUIDED_PROBLEMS, ...buildSheetProblems()];
