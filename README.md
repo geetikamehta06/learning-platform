@@ -1,3 +1,9 @@
+# Socratic Coding Coach
+
+**Live Demo:** https://learning-platform-ten-iota.vercel.app
+
+Anti-spoiler, gate-driven DSA & Python interview prep platform (Next.js 15, Supabase, CodeMirror 6, Pyodide, Kilo AI Gateway).
+
 This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
 
 ## Getting Started
