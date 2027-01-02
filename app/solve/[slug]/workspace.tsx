@@ -48,12 +48,12 @@ interface PostmortemResult {
 }
 
 const GATE_FLOW = [
-  { key: "1", label: "Deconstruct", states: ["DECONSTRUCT"] },
-  { key: "2", label: "Think", states: ["THINK"] },
+  { key: "1", label: "Understand", states: ["DECONSTRUCT"] },
+  { key: "2", label: "Plan", states: ["THINK"] },
   { key: "3", label: "Hints", states: ["THINK", "CODING"] },
   { key: "4", label: "Code", states: ["CODING", "REVIEW"] },
-  { key: "4.5", label: "Defend", states: ["DEFEND"] },
-  { key: "5", label: "Post-mortem", states: ["POSTMORTEM", "DONE"] },
+  { key: "5", label: "Explain", states: ["DEFEND"] },
+  { key: "6", label: "Review", states: ["POSTMORTEM", "DONE"] },
 ] as const;
 
 function initialStateTemplate(entry: string): string {
@@ -628,7 +628,7 @@ export default function Workspace({ problem, blindMode = false }: { problem: Pro
             {problem.entryFunction}
           </code>
           <span className="text-zinc-600 dark:text-zinc-400">
-            {" "}— the editor starter template already defines it.
+            {" "}— the code editor unlocks after Step 2.
           </span>
         </div>
         {problem.publicTests.length > 0 ? (
@@ -707,13 +707,14 @@ export default function Workspace({ problem, blindMode = false }: { problem: Pro
         </div>
       )}
 
-      {/* Gate 1 — Deconstruct */}
+      {/* Step 1 — Understand */}
       {attempt?.state === "DECONSTRUCT" && (
         <section className="mb-6 rounded-lg border border-zinc-200 dark:border-zinc-800 p-4">
-          <h2 className="mb-1 font-semibold">Gate 1 · Deconstruct</h2>
+          <h2 className="mb-1 font-semibold">Step 1 · Understand the problem</h2>
           <p className="mb-3 text-sm text-zinc-600 dark:text-zinc-400">
-            State the constraints, input/output shape, and edge cases for this
-            problem. The editor stays locked until this passes.
+            In your own words: (1) what goes in and what comes out, and (2) any
+            tricky cases like an empty list or single item. The code editor
+            unlocks after Step 2.
           </p>
           <textarea
             value={deconstructText}
@@ -723,47 +724,49 @@ export default function Workspace({ problem, blindMode = false }: { problem: Pro
             }}
             rows={5}
             className="w-full rounded bg-zinc-50 dark:bg-zinc-950 p-3 text-sm text-zinc-800 dark:text-zinc-200 outline-none ring-1 ring-zinc-300 dark:ring-zinc-800 focus:ring-emerald-700"
-            placeholder="Constraints: … / I/O: … / Edge cases: …"
+            placeholder="Example: Input is a list like [1, 2, 3]. Output is a new reversed list [3, 2, 1] without changing the original. Tricky cases: [] or [7]."
           />
-          <div className="mt-2 flex gap-2">
+          <div className="mt-2 flex flex-wrap gap-2">
             <button
               onClick={submitGate1}
               disabled={submitting || !deconstructText.trim()}
               className="rounded bg-emerald-600 text-white dark:bg-emerald-800 px-4 py-1.5 text-sm disabled:opacity-50"
             >
-              {submitting ? "Grading…" : "Submit deconstruction"}
+              {submitting ? "Checking…" : "Check my understanding"}
             </button>
             <button
               onClick={requestHint}
               disabled={hintBusy || hintLocked || attempt?.ctx.hintLevel >= 4}
               className="rounded bg-sky-600 text-white dark:bg-sky-800 px-3 py-1.5 text-sm disabled:opacity-50"
             >
-              L{(attempt?.ctx.hintLevel ?? 0) + 1} · −10 independence
-            </button>
-            <button
-              onClick={submitTrace}
-              disabled={!traceText.trim()}
-              className="rounded border border-zinc-300 dark:border-zinc-700 px-3 py-1.5 text-sm text-zinc-700 dark:text-zinc-300 disabled:opacity-50"
-              title="Row 6 — optional 30s hand-trace / constraint cue"
-            >
-              Check hand-trace
+              Get Hint L{(attempt?.ctx.hintLevel ?? 0) + 1} (−10 pts)
             </button>
             {attempt.ctx.socraticRound >= LIMITS.MAX_SOCRATIC_ROUNDS && !attempt.ctx.overrideUsed && (
               <button
                 onClick={useEscapeHatch}
                 className="rounded border border-amber-300 dark:border-amber-800 px-3 py-1.5 text-sm text-amber-600 dark:text-amber-400"
               >
-                Unlock with penalty (−20 independence)
+                Skip step (−20 pts)
               </button>
             )}
           </div>
-          <textarea
-            value={traceText}
-            onChange={(e) => setTraceText(e.target.value)}
-            rows={2}
-            className="mt-2 w-full rounded bg-zinc-50 dark:bg-zinc-950 p-2 text-sm text-zinc-700 dark:text-zinc-300 outline-none ring-1 ring-zinc-300 dark:ring-zinc-800"
-            placeholder="Optional: 30-second hand-trace on a small input…"
-          />
+          <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-start">
+            <textarea
+              value={traceText}
+              onChange={(e) => setTraceText(e.target.value)}
+              rows={2}
+              className="w-full rounded bg-zinc-50 dark:bg-zinc-950 p-2 text-sm text-zinc-700 dark:text-zinc-300 outline-none ring-1 ring-zinc-300 dark:ring-zinc-800"
+              placeholder="Optional: walk through a small example step by step, e.g. [1, 2, 3] → [3, 2, 1]"
+            />
+            <button
+              onClick={submitTrace}
+              disabled={!traceText.trim()}
+              className="shrink-0 rounded border border-zinc-300 dark:border-zinc-700 px-3 py-1.5 text-sm text-zinc-700 dark:text-zinc-300 disabled:opacity-50"
+              title="Optional step-by-step example check"
+            >
+              Check Example
+            </button>
+          </div>
           {grade && (
             <div className="mt-3 rounded bg-zinc-100 dark:bg-zinc-900 p-3 text-sm">
               <b className={grade.passed ? "text-emerald-600 dark:text-emerald-400" : "text-amber-600 dark:text-amber-400"}>
@@ -785,13 +788,13 @@ export default function Workspace({ problem, blindMode = false }: { problem: Pro
         </section>
       )}
 
-      {/* Gate 2 — Think */}
+      {/* Step 2 — Plan */}
       {attempt?.state === "THINK" && (
         <section className="mb-6 rounded-lg border border-zinc-200 dark:border-zinc-800 p-4">
-          <h2 className="mb-1 font-semibold">Gate 2 · Think before coding</h2>
+          <h2 className="mb-1 font-semibold">Step 2 · Plan before coding</h2>
           <p className="mb-3 text-sm text-zinc-600 dark:text-zinc-400">
-            Explain your brute-force approach, its complexity, and the intuition
-            toward something better. The editor unlocks after this passes.
+            Describe your simple idea first, then how you can make it faster or
+            cleaner. The code editor unlocks right after this passes.
           </p>
           <textarea
             value={thinkText}
@@ -801,7 +804,7 @@ export default function Workspace({ problem, blindMode = false }: { problem: Pro
             }}
             rows={6}
             className="w-full rounded bg-zinc-50 dark:bg-zinc-950 p-3 text-sm text-zinc-800 dark:text-zinc-200 outline-none ring-1 ring-zinc-300 dark:ring-zinc-800 focus:ring-emerald-700"
-            placeholder="Brute force: … O(?) because … / Better idea: …"
+            placeholder="Simple idea: … / Faster or cleaner idea: …"
           />
           <div className="mt-2 flex gap-2">
             <button

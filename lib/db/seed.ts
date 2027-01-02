@@ -54,7 +54,7 @@ const GUIDED_PROBLEMS: Problem[] = [
     moduleSlug: "array",
     difficulty: "basic",
     statementSummary:
-      "Write a function that returns a new list containing the elements of the input list in reverse order. The input list must not be modified in place. Empty and single-element lists are valid inputs.",
+      "Write a function that returns a new array (written as a Python list, e.g. [1, 2, 3, 4]) in reverse order. Keep the original array unchanged (do not modify it in place). Empty [] and single-element [7] inputs are valid.",
     entryFunction: "reverse_list",
     publicTests: [
       { args: [[1, 2, 3, 4]], expected: [4, 3, 2, 1] },
@@ -91,7 +91,7 @@ const GUIDED_PROBLEMS: Problem[] = [
     moduleSlug: "array",
     difficulty: "basic",
     statementSummary:
-      "Given a list of integers, return the second largest DISTINCT value. If fewer than two distinct values exist, return None. Duplicates of the largest value do not count as a candidate.",
+      "Given an array of integers (a Python list), return the second largest distinct value. If fewer than two distinct values exist, return None. Duplicates of the largest value do not count.",
     entryFunction: "second_largest",
     publicTests: [
       { args: [[3, 1, 4, 4, 2]], expected: 3 },
