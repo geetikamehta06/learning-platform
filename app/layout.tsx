@@ -1,7 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { Geist, Geist_Mono } from "next/font/google";
-import ThemeToggle from "@/components/ThemeToggle";
 import Header from "@/components/Header";
 import "./globals.css";
 
@@ -36,17 +34,6 @@ export default function RootLayout({
       >
         <script dangerouslySetInnerHTML={{ __html: themeInit }} />
         <Header />
-        <header className="sticky top-0 z-40 border-b border-zinc-200 bg-background/80 backdrop-blur dark:border-zinc-800">
-          <div className="mx-auto flex h-12 max-w-6xl items-center justify-between px-4">
-            <Link
-              href="/"
-              className="text-sm font-semibold tracking-tight hover:opacity-80"
-            >
-              Socratic Coding Coach
-            </Link>
-            <ThemeToggle />
-          </div>
-        </header>
         {children}
       </body>
     </html>

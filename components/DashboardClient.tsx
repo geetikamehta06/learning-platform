@@ -34,41 +34,52 @@ export default function DashboardClient({ problems, modules, attemptsForStats, t
     return matchesTopic && matchesDifficulty && matchesStatus && matchesSearch;
   });
 
+  const activeDays = new Set(attemptsForStats.map((a) => a.startedAt.slice(0, 10))).size;
+
   const stats = {
     totalProblems: problems.length,
     solvedCount: problems.filter((p) => p.status === "Solved").length,
     attemptingCount: problems.filter((p) => p.status === "Attempting").length,
-    streakDays: 0,
+    streakDays: activeDays,
     avgIndependence: 100,
     dueRecallCount: 0,
     weaknessTags: tagCounts?.slice(0, 4) || [],
-    topics: modules?.map((m: { slug: string; title: string }) => ({ slug: m.slug, title: m.title, total: 0, solved: 0 })) || [],
+    topics:
+      modules?.map((m: { slug: string; title: string }) => {
+        const inModule = problems.filter((p) => p.moduleSlug === m.slug);
+        return {
+          slug: m.slug,
+          title: m.title,
+          total: inModule.length,
+          solved: inModule.filter((p) => p.status === "Solved").length,
+        };
+      }) || [],
   };
 
   return (
-    <main className="mx-auto max-w-5xl px-6 py-16">
+    <main className="mx-auto max-w-5xl px-6 py-12">
       {/* Header */}
       <header className="mb-10">
-        <p className="mb-2 text-xs uppercase tracking-widest text-zinc-500 dark:text-zinc-400">
-          Anti-spoiler · gate-driven · stateful
+        <p className="mb-2 text-xs font-semibold uppercase tracking-widest text-emerald-600 dark:text-emerald-400">
+          Think first · Code smarter · Ace interviews
         </p>
         <h1 className="text-4xl font-bold tracking-tight sm:text-5xl">
           Socratic Coding Coach
         </h1>
         <p className="mt-4 max-w-2xl text-lg text-zinc-600 dark:text-zinc-400">
-          An illusion of competence dies here. You deconstruct, you think, you
-          defend — the editor stays locked until your reasoning is logged. AI
-          asks one question at a time and never hands you the solution.
+          Stop memorizing answers—build real problem-solving instincts. Break
+          down the question, plan your logic, and write Python step by step
+          with an AI coach that guides you without giving away the solution.
         </p>
       </header>
 
-      {/* Switch Sprint Hero Card */}
+      {/* Daily Practice Hero Card */}
       <section className="mb-8 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/40 p-6">
         <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
           <div>
-            <h2 className="mb-1 text-xl font-semibold">Today\u2019s Switch Sprint</h2>
+            <h2 className="mb-1 text-xl font-semibold">Today’s Daily Practice</h2>
             <p className="text-sm text-zinc-600 dark:text-zinc-400">
-              45–60 min/day · for full-time engineers moving service — product
+              45–60 min/day · built for learners &amp; engineers switching to product companies
             </p>
           </div>
           <div className="flex gap-3 text-sm">
@@ -83,18 +94,22 @@ export default function DashboardClient({ problems, modules, attemptsForStats, t
             </span>
           </div>
         </div>
-        {/* Recommended problem - hardcoded for now */}
         {problems.length > 0 && (
           <div className="mt-6 flex items-center justify-between gap-4 rounded border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 p-4">
             <div>
-              <h3 className="mb-1 font-semibold">Recommended</h3>
+              <p className="text-xs font-medium uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
+                Recommended next
+              </p>
+              <h3 className="mt-0.5 font-semibold text-zinc-900 dark:text-zinc-100">
+                {problems[0]?.title}
+              </h3>
               <p className="text-xs text-zinc-500">
                 {problems[0]?.moduleSlug} · {problems[0]?.difficulty}
               </p>
             </div>
             <Link
               href={`/solve/${problems[0]?.slug}`}
-              className="rounded bg-emerald-600 px-4 py-2 text-sm font-medium text-white dark:bg-emerald-700 hover:bg-emerald-700 dark:hover:bg-emerald-600"
+              className="shrink-0 rounded bg-emerald-600 px-4 py-2 text-sm font-medium text-white dark:bg-emerald-700 hover:bg-emerald-700 dark:hover:bg-emerald-600"
             >
               Start problem
             </Link>
