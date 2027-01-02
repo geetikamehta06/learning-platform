@@ -1,12 +1,74 @@
 import "server-only";
 import { promises as fs } from "fs";
 import path from "path";
+import { cookies } from "next/headers";
 import type {
   Attempt,
   DrillRow,
   GateEventRow,
   WeaknessTagRow,
 } from "./types";
+
+const ATTEMPT_COOKIE = "sc_attempt";
+const SOLVED_COOKIE = "sc_solved";
+
+function compactAttempt(attempt: Attempt): Attempt {
+  return {
+    ...attempt,
+    draftCode: attempt.draftCode ? attempt.draftCode.slice(0, 1800) : null,
+    gateTrace: attempt.gateTrace.slice(-6).map((s) => s.slice(0, 160)),
+  };
+}
+
+async function readAttemptCookie(id: string): Promise<Attempt | null> {
+  try {
+    const store = await cookies();
+    const raw = store.get(ATTEMPT_COOKIE)?.value;
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Attempt;
+    return parsed?.id === id ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+async function writeAttemptCookie(attempt: Attempt): Promise<void> {
+  try {
+    const store = await cookies();
+    const payload = JSON.stringify(compactAttempt(attempt));
+    if (payload.length <= 3800) {
+      store.set(ATTEMPT_COOKIE, payload, {
+        httpOnly: true,
+        sameSite: "lax",
+        path: "/",
+        maxAge: 60 * 60 * 24 * 7,
+      });
+    }
+    if (attempt.state === "DONE") {
+      const prevRaw = store.get(SOLVED_COOKIE)?.value;
+      const prev = prevRaw ? (JSON.parse(prevRaw) as string[]) : [];
+      const next = [...new Set([...prev, attempt.problemSlug])].slice(-50);
+      store.set(SOLVED_COOKIE, JSON.stringify(next), {
+        httpOnly: true,
+        sameSite: "lax",
+        path: "/",
+        maxAge: 60 * 60 * 24 * 30,
+      });
+    }
+  } catch {
+    // No-op outside Next.js request context (e.g. unit tests, static render)
+  }
+}
+
+async function readSolvedCookie(): Promise<string[]> {
+  try {
+    const store = await cookies();
+    const raw = store.get(SOLVED_COOKIE)?.value;
+    return raw ? (JSON.parse(raw) as string[]) : [];
+  } catch {
+    return [];
+  }
+}
 
 interface LocalDb {
   attempts: Attempt[];
@@ -63,7 +125,14 @@ async function persist(db: LocalDb): Promise<void> {
 export const localStore = {
   async getAttempt(id: string): Promise<Attempt | null> {
     const db = await load();
-    return db.attempts.find((a) => a.id === id) ?? null;
+    const local = db.attempts.find((a) => a.id === id);
+    if (local) return local;
+    const fromCookie = await readAttemptCookie(id);
+    if (fromCookie) {
+      memory = { ...db, attempts: [...db.attempts, fromCookie] };
+      return fromCookie;
+    }
+    return null;
   },
 
   async saveAttempt(attempt: Attempt): Promise<void> {
@@ -73,6 +142,7 @@ export const localStore = {
     if (idx >= 0) next.attempts[idx] = attempt;
     else next.attempts.push(attempt);
     await persist(next);
+    await writeAttemptCookie(attempt);
   },
 
   async appendEvent(row: GateEventRow): Promise<void> {
@@ -110,7 +180,7 @@ export const localStore = {
     >[]
   > {
     const db = await load();
-    return db.attempts.map(
+    const rows = db.attempts.map(
       ({ id, problemSlug, state, independenceScore, startedAt, completedAt }) => ({
         id,
         problemSlug,
@@ -120,6 +190,22 @@ export const localStore = {
         completedAt,
       }),
     );
+    const existingSlugs = new Set(rows.map((r) => r.problemSlug));
+    const solved = await readSolvedCookie();
+    const now = new Date().toISOString();
+    for (const slug of solved) {
+      if (!existingSlugs.has(slug)) {
+        rows.push({
+          id: `cookie-${slug}`,
+          problemSlug: slug,
+          state: "DONE",
+          independenceScore: 100,
+          startedAt: now,
+          completedAt: now,
+        });
+      }
+    }
+    return rows;
   },
 
   async listWeaknessTagCounts(): Promise<{ tag: string; count: number }[]> {
