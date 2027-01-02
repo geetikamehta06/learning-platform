@@ -43,9 +43,16 @@ async function withFallback<T>(
     }
   }
 
+  const rawMsg =
+    lastError instanceof Error ? lastError.message : String(lastError ?? "");
+  if (/AI_APICallError|429|rate.?limit|quota|timeout|fetch failed|All models/i.test(rawMsg)) {
+    throw new Error(
+      "The AI Coach is temporarily busy (free-tier rate limit). Please wait 10–15 seconds and try again.",
+    );
+  }
   throw lastError instanceof Error
     ? lastError
-    : new Error("All models in fallback chain failed");
+    : new Error("The AI Coach could not respond right now. Please try again.");
 }
 
 /**
